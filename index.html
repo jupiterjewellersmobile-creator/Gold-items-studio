@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#ffffff">
+<link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png"><link rel="manifest" href="manifest.json"><title>Jupiter Jewellers Studio</title>
+<style>
+:root{--ink:#2b2418;--gold:#8a6a1f;--line:#e6e1d6}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:16px system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:620px;margin:auto;padding:16px}
+h1{font:28px Georgia,serif;text-align:center;color:var(--gold);margin:8px 0 18px}
+button,.btn,input,select{font:inherit;min-height:52px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);padding:10px;width:100%}
+button,.btn{cursor:pointer;display:block;text-align:center;font-weight:600;line-height:30px}
+.main{background:var(--gold);color:#fff;border:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+canvas{display:block;margin:auto;max-width:100%;max-height:70vh;border:1px solid var(--line);border-radius:10px;touch-action:none}
+label{display:block;margin:10px 0 2px}
+[hidden]{display:none!important}
+button,canvas{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#home{max-width:620px;margin:auto}
+@media(min-width:900px){main{max-width:1040px}#studio{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;align-items:start}#studio>canvas{grid-row:1/span 20;position:sticky;top:16px}}
+#msg{text-align:center;min-height:24px}
+</style></head><body><main>
+<h1>Jupiter Jewellers</h1>
+<section id="home">
+<label class="btn main">Upload jewellery photo<input type="file" accept="image/*" id="file" hidden></label>
+<div class="grid" id="studios"></div>
+<button id="projBtn">My projects</button>
+<div id="projects" class="grid"></div>
+</section>
+<p id="msg" role="status"></p>
+<section id="studio" hidden>
+<canvas id="cv"></canvas>
+<p>Drag the jewellery to position it.</p>
+<button id="cmp">Hold to see original</button>
+<label>Display<select id="type"></select></label>
+<label>Size<input type="range" id="size" min="30" max="180" value="100"></label>
+<label>Tilt<input type="range" id="rot" min="-180" max="180" value="0"></label>
+<label>Format<select id="fmt">
+<option value="2160x2160">Instagram / Facebook post</option>
+<option value="2160x2700">Instagram portrait</option>
+<option value="2160x3840">Story / WhatsApp status / TikTok</option></select></label>
+<input id="name" placeholder="Item name (optional)">
+<div class="grid"><input id="ct" placeholder="CT"><input id="purity" placeholder="Gold purity"><input id="wt" placeholder="Weight (g)" inputmode="decimal"><select id="style"><option value="">Occasion</option><option>Daily Wear</option><option>Bridal</option><option>Party Wear</option><option>Traditional</option></select></div>
+<input id="other" placeholder="Other details">
+<label><input type="checkbox" id="shop" checked style="width:auto;min-height:0"> Show shop name</label>
+<div class="grid"><button class="main" id="dl">Save photo</button><button id="share">Share</button><button id="reel">Make reel video</button><button id="save">Save project</button></div>
+<button id="vid" hidden>Save video</button><button id="back">New design</button>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+// label: [centre y, max width, max height, stand]
+const TYPES={Necklace:[470,360,400,'bust'],'Long necklace':[560,340,560,'bust'],Chain:[520,300,500,'bust'],Earrings:[430,420,340,'ear'],Ring:[500,240,240,'ring'],Bangles:[520,460,300,'roll'],Bracelet:[520,520,260,'roll'],'Full set':[520,600,480,'tray'],'Loose (tray)':[520,520,420,'tray']};
+let orig,cut,box,pos={x:0,y:0},showOrig=false,busy=false;
+const cv=$('cv'),say=t=>$('msg').textContent=t;
+for(const t in TYPES){$('type').add(new Option(t));const b=document.createElement('button');b.textContent=t+' studio';b.onclick=()=>{$('type').value=t;pos={x:0,y:0};cut?open_():$('file').click()};$('studios').append(b)}
+
+function shape(g,d,x0=380,x1=620){const p=new Path2D(d),f=g.createLinearGradient(x0-150,0,x1+150,0);f.addColorStop(0,'#e4e2de');f.addColorStop(.4,'#fdfcfa');f.addColorStop(1,'#dddad4');g.save();g.shadowColor='#0003';g.shadowBlur=35*g.k;g.shadowOffsetY=18*g.k;g.fillStyle=f;g.fill(p);g.restore()}
+function stand(g,s){
+if(s=='bust')shape(g,'M430 130Q500 110 570 130L580 260Q600 310 760 350Q800 370 780 470Q710 620 700 800Q500 850 300 800Q290 620 220 470Q200 370 240 350Q400 310 420 260Z',300,700);
+if(s=='ear'){shape(g,'M250 280h500v40h-500z');shape(g,'M485 320h30v420h-30z');shape(g,'M360 740h280v60h-280z')}
+if(s=='ring'){shape(g,'M460 520Q500 490 540 520L580 740h-160z');shape(g,'M370 740h260v55h-260z')}
+if(s=='roll'){shape(g,'M200 470Q200 440 240 440h520q40 0 40 30v100q0 30-40 30H240q-40 0-40-30z',200,800);shape(g,'M320 600h50v150h-50zM630 600h50v150h-50z');shape(g,'M260 750h480v45H260z')}
+if(s=='tray'){shape(g,'M130 210h740q30 0 30 30v560q0 30-30 30H130q-30 0-30-30V240q0-30 30-30z',200,800);shape(g,'M160 250h680v540H160z',250,750)}}
+
+function render(c,W,H,zoom=1){
+const g=c.getContext('2d'),k=W/1000,h=H/k,off=(h-1000)/2,[cy,mw,mh,s]=TYPES[$('type').value];g.k=k;
+g.setTransform(1,0,0,1,0,0);g.fillStyle='#fff';g.fillRect(0,0,W,H);
+if(showOrig){const r=Math.min(W/orig.width,H/orig.height);g.drawImage(orig,(W-orig.width*r)/2,(H-orig.height*r)/2,orig.width*r,orig.height*r);return}
+g.translate(W/2,H/2);g.scale(zoom,zoom);g.translate(-W/2,-H/2);g.scale(k,k);g.translate(0,off);
+stand(g,s);
+const r=Math.min(mw/box.w,mh/box.h)*$('size').value/100,w=box.w*r,hh=box.h*r;
+g.save();g.translate(500+pos.x,cy+pos.y);g.rotate($('rot').value*Math.PI/180);
+g.shadowColor='#0004';g.shadowBlur=10*k;g.shadowOffsetY=6*k;
+if(s=='ear'&&box.w>box.h*.6)g.translate(0,0);
+g.drawImage(cut,box.x,box.y,box.w,box.h,-w/2,-hh/2,w,hh);g.restore();
+g.setTransform(k,0,0,k,0,0);g.textAlign='center';g.fillStyle='#8a6a1f';
+if($('shop').checked){g.font='44px Georgia';g.fillText('Jupiter Jewellers',500,75)}
+const info=[$('ct').value&&$('ct').value+' CT',$('purity').value,$('wt').value&&$('wt').value+' g',$('style').value].filter(Boolean).join('   ');
+g.fillStyle='#2b2418';g.font='34px Georgia';g.fillText($('name').value,500,h-115,940);
+g.font='26px system-ui';g.fillText(info,500,h-72,940);g.fillText($('other').value,500,h-34,940)}
+function draw(){if(!cut||busy)return;pending=null;const[W,H]=$('fmt').value.split('x');cv.width=W/2;cv.height=H/2;render(cv,cv.width,cv.height)}
+
+function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
+function load(blob){return new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=URL.createObjectURL(blob)})}
+const blobOf=c=>new Promise(ok=>c.toBlob(ok,'image/png'));
+function bounds(c){const s=Math.min(1,800/Math.max(c.width,c.height)),t=canvas(Math.round(c.width*s),Math.round(c.height*s)),g=t.getContext('2d');g.drawImage(c,0,0,t.width,t.height);const d=g.getImageData(0,0,t.width,t.height).data;let a=1e9,b=1e9,x=-1,y=-1,n=0;
+for(let j=0;j<t.height;j++)for(let i=0;i<t.width;i++)if(d[(j*t.width+i)*4+3]>40){n++;a=Math.min(a,i);x=Math.max(x,i);b=Math.min(b,j);y=Math.max(y,j)}
+const share=n/(t.width*t.height);if(share<.003||share>.85)return null;return{x:a/s,y:b/s,w:(x-a+1)/s,h:(y-b+1)/s}}
+function open_(){$('vid').hidden=true;$('home').hidden=true;$('studio').hidden=false;draw()}
+
+$('file').onchange=e=>{const f=e.target.files[0];e.target.value='';handle(f)};
+// desktop: drag and drop or paste a photo
+ondragover=e=>e.preventDefault();ondrop=e=>{e.preventDefault();handle(e.dataTransfer.files[0])};onpaste=e=>handle(e.clipboardData.files[0]);
+let working=false;
+async function handle(f){if(!f||working||busy)return;working=true;
+try{say('Removing background… first time takes a few minutes. Keep internet on.');
+const img=await load(f),s=Math.min(1,3000/Math.max(img.width,img.height)),o=canvas(Math.round(img.width*s),Math.round(img.height*s));o.getContext('2d').drawImage(img,0,0,o.width,o.height);
+const{removeBackground}=await import('https://esm.sh/@imgly/background-removal@1.5.5');
+const mask=await load(await removeBackground(await blobOf(o)));
+// keep original pixels; use the result only as a mask
+const c=canvas(o.width,o.height),g=c.getContext('2d');g.drawImage(o,0,0);g.globalCompositeOperation='destination-in';g.drawImage(mask,0,0,c.width,c.height);
+const b=bounds(c);if(!b){say('Could not separate the jewellery. Take a clearer photo on a plain, dark cloth.');return}
+orig=o;cut=c;box=b;pos={x:0,y:0};say('Check the edges and chain links against the original.');open_()
+}catch(err){console.error(err);say('Failed. Check internet and use a JPG or PNG photo (iPhone HEIC may not open on computers).')}finally{working=false}}
+
+['type','size','rot','fmt','name','ct','purity','wt','style','other','shop'].forEach(i=>$(i).oninput=draw);
+$('type').onchange=()=>{pos={x:0,y:0};draw()};
+let last;cv.onpointerdown=e=>{last=e;cv.setPointerCapture(e.pointerId)};cv.onpointerup=cv.onpointercancel=()=>last=null;
+cv.onpointermove=e=>{if(!last)return;const k=1000/cv.clientWidth;pos.x+=(e.clientX-last.clientX)*k;pos.y+=(e.clientY-last.clientY)*k;last=e;draw()};
+$('cmp').onpointerdown=()=>{showOrig=true;draw()};$('cmp').onpointerup=$('cmp').onpointerleave=$('cmp').onpointercancel=()=>{showOrig=false;draw()};
+
+async function photo(){const[W,H]=$('fmt').value.split('x').map(Number),c=canvas(W,H);render(c,W,H);return new File([await blobOf(c)],'jupiter-'+Date.now()+'.png',{type:'image/png'})}
+function download(f){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();say('Saved.')}
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1),MOBILE=IOS||/Android/.test(navigator.userAgent);
+let pending,video;
+async function send(f){if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});pending=null}catch(e){if(e.name!='AbortError'){pending=f;say('Tap the button again.')}}}else download(f)}
+// computer: ask where to save. iPhone: share sheet (Save Image). Android: download, shows in gallery
+async function keep(name,type,make){
+if(!MOBILE&&window.showSaveFilePicker){try{const h=await showSaveFilePicker({suggestedName:name,types:[{accept:{[type.split(';')[0]]:['.'+name.split('.').pop()]}}]}),w=await h.createWritable();await w.write(await make());await w.close();say('Saved.')}catch(e){if(e.name!='AbortError')say('Not saved. Try again.')}return}
+const f=await make();IOS?send(f):download(f)}
+$('dl').onclick=()=>keep('jupiter-'+Date.now()+'.png','image/png',async()=>pending||await photo());
+$('share').onclick=async()=>send(pending||await photo());
+$('vid').onclick=()=>keep(video.name,video.type,async()=>video);
+$('reel').onclick=()=>{if(busy)return;if(!window.MediaRecorder||!cv.captureStream){say('This phone browser cannot record video.');return}
+busy=true;$('vid').hidden=true;say('Making 6 second video… stay on this screen.');cv.width=1080;cv.height=1920;render(cv,1080,1920);
+const type=['video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t)),rec=new MediaRecorder(cv.captureStream(30),{mimeType:type,videoBitsPerSecond:8e6}),parts=[];
+rec.ondataavailable=e=>parts.push(e.data);
+rec.onstop=()=>{busy=false;draw();video=new File(parts,'jupiter-reel.'+(type.includes('mp4')?'mp4':'webm'),{type});$('vid').hidden=false;say('Video ready. Tap Save video.')};
+rec.start();const t0=performance.now();(function step(t){const p=Math.min(1,(t-t0)/6000);render(cv,1080,1920,1+.12*p);p<1?requestAnimationFrame(step):rec.stop()})(t0)};
+
+// projects are stored on this device
+const db=new Promise((ok,no)=>{const r=indexedDB.open('jupiter',1);r.onupgradeneeded=()=>r.result.createObjectStore('p',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const store=async m=>(await db).transaction('p',m).objectStore('p');
+const F=['type','size','rot','fmt','name','ct','purity','wt','style','other'];
+$('save').onclick=async()=>{try{const rec={id:Date.now(),o:await blobOf(orig),c:await blobOf(cut),box,pos,v:F.map(i=>$(i).value)};const r=(await store('readwrite')).put(rec);r.onsuccess=()=>say('Saved on this phone.');r.onerror=()=>say('Not saved. Phone storage may be full.')}catch{say('Not saved on this browser.')}};
+async function list(){const r=(await store('readonly')).getAll();r.onsuccess=()=>{$('projects').innerHTML='';if(!r.result.length)say('No saved projects yet.');
+r.result.reverse().forEach(p=>{const b=document.createElement('button');b.textContent=p.v[4]||p.v[0]+' '+new Date(p.id).toLocaleDateString();b.onclick=async()=>{orig=await load(p.o);cut=await load(p.c);box=p.box;pos=p.pos;F.forEach((i,n)=>$(i).value=p.v[n]);say('');open_()};$('projects').append(b)})}}
+$('projBtn').onclick=list;
+$('back').onclick=()=>{cut=orig=null;$('studio').hidden=true;$('home').hidden=false;$('projects').innerHTML='';['name','ct','purity','wt','style','other'].forEach(i=>$(i).value='');$('size').value=100;$('rot').value=0;say('')};
+</script></body></html>
